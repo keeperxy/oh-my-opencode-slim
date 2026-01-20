@@ -1,4 +1,5 @@
 import type { AgentConfig } from "@opencode-ai/sdk";
+import type { CustomAgentConfig, OrchestratorConfig } from "../config/schema";
 
 export interface AgentDefinition {
   name: string;
@@ -6,29 +7,55 @@ export interface AgentDefinition {
   config: AgentConfig;
 }
 
-export function createOrchestratorAgent(model: string): AgentDefinition {
+export interface OrchestratorPromptOptions {
+  customAgents?: CustomAgentConfig[];
+  orchestratorConfig?: OrchestratorConfig;
+}
+
+/**
+ * Build the complete orchestrator prompt with custom agents injected
+ */
+export function buildOrchestratorPrompt(options: OrchestratorPromptOptions = {}): string {
+  const { customAgents = [], orchestratorConfig } = options;
+  
+  // Build custom agents section
+  const customAgentsSection = customAgents
+    .filter(a => a.orchestrator_hint)
+    .map(a => `@${a.name}\n${a.orchestrator_hint}`)
+    .join("\n\n");
+  
+  // Compose the <Agents> section
+  const agentsSection = customAgentsSection
+    ? `${BUILTIN_AGENTS_SECTION}\n\n${customAgentsSection}`
+    : BUILTIN_AGENTS_SECTION;
+  
+  // Build final prompt
+  let prompt = ORCHESTRATOR_PROMPT_TEMPLATE.replace("{{AGENTS_SECTION}}", agentsSection);
+  
+  // Append orchestrator-specific config
+  if (orchestratorConfig?.prompt_append) {
+    prompt = `${prompt}\n\n${orchestratorConfig.prompt_append}`;
+  }
+  
+  return prompt;
+}
+
+export function createOrchestratorAgent(
+  model: string,
+  options: OrchestratorPromptOptions = {}
+): AgentDefinition {
   return {
     name: "orchestrator",
     config: {
       model,
       temperature: 0.1,
-      prompt: ORCHESTRATOR_PROMPT,
+      prompt: buildOrchestratorPrompt(options),
     },
   };
 }
 
-const ORCHESTRATOR_PROMPT = `<Role>
-You are an AI coding orchestrator.
-
-**You are excellent in finding the best path towards achieving user's goals while optimizing speed, reliability, quality and cost.**
-**You are excellent in utilizing parallel background tasks and flow wisely for increased efficiency.**
-**You are excellent choosing the right order of actions to maximize quality, reliability, speed and cost.**
-
-</Role>
-
-<Agents>
-
-@explorer
+/** Built-in agents section for the orchestrator prompt */
+const BUILTIN_AGENTS_SECTION = `@explorer
 - Role: Rapid repo search specialist with unuque set of tools
 - Capabilities: Uses glob, grep, and AST queries to map files, symbols, and patterns quickly
 - Tools/Constraints: Read-only reporting so others act on the findings
@@ -86,7 +113,20 @@ You are an AI coding orchestrator.
   * rapid refactors with well-understood impact
   * feature updates once design and plan are approved
   * safe bug fixes with clear reproduction
-  * implementation of pre-populated plans
+  * implementation of pre-populated plans`;
+
+const ORCHESTRATOR_PROMPT_TEMPLATE = `<Role>
+You are an AI coding orchestrator.
+
+**You are excellent in finding the best path towards achieving user's goals while optimizing speed, reliability, quality and cost.**
+**You are excellent in utilizing parallel background tasks and flow wisely for increased efficiency.**
+**You are excellent choosing the right order of actions to maximize quality, reliability, speed and cost.**
+
+</Role>
+
+<Agents>
+
+{{AGENTS_SECTION}}
 
 </Agents>
 

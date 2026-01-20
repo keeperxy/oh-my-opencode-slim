@@ -37,12 +37,34 @@ export type AgentOverrideConfig = z.infer<typeof AgentOverrideConfigSchema>;
 export const McpNameSchema = z.enum(["websearch", "context7", "grep_app"]);
 export type McpName = z.infer<typeof McpNameSchema>;
 
+// Custom agent definition
+export const CustomAgentSchema = z.object({
+  name: z.string().min(1),
+  description: z.string().optional(),
+  prompt: z.string().min(1),
+  model: z.string().optional(),
+  temperature: z.number().min(0).max(2).optional(),
+  skills: z.array(z.string()).optional(),
+  orchestrator_hint: z.string().optional(), // injected into <Agents> section
+});
+
+export type CustomAgentConfig = z.infer<typeof CustomAgentSchema>;
+
+// Orchestrator-specific config
+export const OrchestratorConfigSchema = z.object({
+  prompt_append: z.string().optional(), // for global delegation rules
+});
+
+export type OrchestratorConfig = z.infer<typeof OrchestratorConfigSchema>;
+
 // Main plugin config
 export const PluginConfigSchema = z.object({
   agents: z.record(z.string(), AgentOverrideConfigSchema).optional(),
   disabled_agents: z.array(z.string()).optional(),
   disabled_mcps: z.array(z.string()).optional(),
   tmux: TmuxConfigSchema.optional(),
+  custom_agents: z.array(CustomAgentSchema).optional(),
+  orchestrator: OrchestratorConfigSchema.optional(),
 });
 
 export type PluginConfig = z.infer<typeof PluginConfigSchema>;
